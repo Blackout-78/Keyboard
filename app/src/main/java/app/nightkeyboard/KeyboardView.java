@@ -458,8 +458,9 @@ public class KeyboardView extends View {
 
     private void layoutKeys(int w) {
         if (w <= 0) return;
-        float gap = dp * 3;
-        float margin = dp * 3;
+        float gap = dp * 4;
+        float gapY = dp * 6;
+        float margin = dp * 4;
         float unit = (w - 2 * margin) / 10f;
         float tw = (float) w / TOOLS.length;
         for (int i = 0; i < TOOLS.length; i++) toolRects[i].set(i * tw, 0, (i + 1) * tw, toolbarH());
@@ -469,7 +470,7 @@ public class KeyboardView extends View {
             for (Key k : row) sum += k.w;
             float x = margin + (10f - sum) / 2f * unit;
             for (Key k : row) {
-                k.r.set(x + gap / 2, y + gap / 2, x + k.w * unit - gap / 2, y + rowH() - gap / 2);
+                k.r.set(x + gap / 2, y + gapY / 2, x + k.w * unit - gap / 2, y + rowH() - gapY / 2);
                 x += k.w * unit;
             }
             y += rowH();
@@ -509,7 +510,7 @@ public class KeyboardView extends View {
         if (emoji.active) emoji.drawStrip(c, w, toolbarH(), pText.getTypeface());
         else if (voice == V_IDLE) { for (int i = 0; i < TOOLS.length; i++) drawTool(c, TOOLS[i], toolRects[i]); }
         else drawVoiceStrip(c, w);
-        float rad = dp * 8;
+        float rad = dp * 10;
         if (emoji.active && !emoji.searching) {
             emoji.drawBody(c, w, toolbarH(), rowH(), rows.size(), pText.getTypeface());
             c.drawText(stamp, dp * 8, h - dp * 4, pStamp);

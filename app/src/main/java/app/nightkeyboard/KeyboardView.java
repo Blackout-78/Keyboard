@@ -66,6 +66,7 @@ public class KeyboardView extends View {
     private final Paint pBmp = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private int fit;
     private int heightPct = 100;
+    private int textPct = 100;
     private boolean spaceSwipe = true;
     private int accent = Cfg.DEFAULT_ACCENT;
     private boolean previewMode;
@@ -342,6 +343,7 @@ public class KeyboardView extends View {
         hints = Cfg.hints(c);
         fit = Cfg.fit(c);
         heightPct = Cfg.heightPct(c);
+        textPct = Cfg.textPct(c);
         spaceSwipe = Cfg.spaceSwipe(c);
         accent = Cfg.accent(c);
         textColor = Cfg.textColor(c);
@@ -441,7 +443,8 @@ public class KeyboardView extends View {
     }
 
     private float toolbarH() { return dp * 52; }
-    private float rowH() { return dp * 52 * heightPct / 100f; }
+    private float rowH() { return dp * 60 * heightPct / 100f; }
+    private float ts() { return textPct / 100f; }
     private float bottomPad() { return dp * 16; }
 
     @Override
@@ -544,7 +547,7 @@ public class KeyboardView extends View {
         float cy = k.r.centerY();
         pLine.setColor(textColor);
         if (k.code == SHIFT) {
-            pText.setTextSize(dp * 20);
+            pText.setTextSize(dp * 24 * ts());
             drawCentered(c, shift == 2 ? "^^" : (shift == 1 ? "^." : "^"), cx, cy);
             return;
         }
@@ -554,13 +557,13 @@ public class KeyboardView extends View {
         boolean letter = k.code == 0 && k.label.length() == 1 && Character.isLetter(k.label.charAt(0));
         String t = (letter && shift != 0) ? k.label.toUpperCase() : k.label;
         if (k.code == SPACE) {
-            pText.setTextSize(dp * 14);
+            pText.setTextSize(dp * 16 * ts());
             pText.setColor(0xFF9A9AB0);
             drawCentered(c, "Space", cx, cy);
             pText.setColor(textColor);
             return;
         }
-        pText.setTextSize(k.code == 0 ? dp * 22 : dp * 15);
+        pText.setTextSize((k.code == 0 ? dp * 26 : dp * 18) * ts());
         drawCentered(c, t, cx, cy);
         if (hints && k.hint != null) c.drawText(k.hint, k.r.right - dp * 6, k.r.top + dp * 14, pHint);
     }

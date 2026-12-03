@@ -47,6 +47,9 @@ final class Cfg {
     /** Keyboard height as a percent of normal, 60 to 140. */
     static int heightPct(Context c) { return p(c).getInt("heightPct", 100); }
 
+    /** Key letter size as a percent of normal, 60 to 140. */
+    static int textPct(Context c) { return p(c).getInt("textPct", 100); }
+
     /** Slide a finger along the Space bar to move the cursor. */
     static boolean spaceSwipe(Context c) { return p(c).getBoolean("spaceSwipe", true); }
 

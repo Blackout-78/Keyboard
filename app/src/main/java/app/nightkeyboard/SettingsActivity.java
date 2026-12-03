@@ -136,6 +136,7 @@ public class SettingsActivity extends Activity {
         slider(c, "Letter keys: transparent to solid", "letterAlpha", 255, Cfg.DEFAULT_KEY_ALPHA);
         slider(c, "Other keys: transparent to solid", "otherAlpha", 255, Cfg.DEFAULT_KEY_ALPHA);
         rangeSlider(c, "Keyboard height (percent)", "heightPct", 60, 140, 100);
+        rangeSlider(c, "Key letter size (percent)", "textPct", 60, 140, 100);
         colorRow(c, "Key color", "keyColor", 0xFF000000);
 
         c = card("COLORS");

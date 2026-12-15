@@ -274,10 +274,13 @@ public class KeyboardView extends View {
 
     private Key longKey;
     private boolean longFired;
+    private boolean longTyped;
+    private final android.util.SparseBooleanArray downFired = new android.util.SparseBooleanArray();
     private final Runnable longRun = new Runnable() {
         @Override public void run() {
             if (longKey != null && longKey.hint != null && hints) {
                 longFired = true;
+                if (longTyped) sendKey(DEL);
                 sendText(longKey.hint);
                 invalidate();
             }
@@ -354,6 +357,7 @@ public class KeyboardView extends View {
         emoji.setTheme(textColor, accent, hintColor, keyColor, otherAlpha, Cfg.skullFaces(c));
         int tint = Cfg.tint(c);
         pBmp.setColorFilter(tint == 0 ? null : new PorterDuffColorFilter(tint, PorterDuff.Mode.MULTIPLY));
+        dropBgCache();
     }
 
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener prefListener =
@@ -397,6 +401,7 @@ public class KeyboardView extends View {
                 bg = BitmapFactory.decodeFile(bf.getAbsolutePath(), o);
             } catch (Throwable ignored) { bg = null; }
         }
+        dropBgCache();
         invalidate();
     }
 
@@ -480,19 +485,30 @@ public class KeyboardView extends View {
         }
     }
 
-    @Override
-    protected void onDraw(Canvas c) {
-        int w = getWidth(), h = getHeight();
-        c.drawColor(0xFF000000);
-        if (bg != null) {
+    private Bitmap bgCache;
+
+    private void dropBgCache() {
+        if (bgCache != null) { bgCache.recycle(); bgCache = null; }
+    }
+
+    /** Draws the scaled background and dim once, so each key press only blits it. */
+    private void buildBgCache(int w, int h) {
+        dropBgCache();
+        if (w <= 0 || h <= 0) return;
+        try {
+            bgCache = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
+        } catch (Throwable t) { bgCache = null; return; }
+        Canvas bc = new Canvas(bgCache);
+        bc.drawColor(0xFF000000);
+        {
             Rect full = new Rect(0, 0, bg.getWidth(), bg.getHeight());
             if (fit == 0) {
-                c.drawBitmap(bg, full, new Rect(0, 0, w, h), pBmp);
+                bc.drawBitmap(bg, full, new Rect(0, 0, w, h), pBmp);
             } else if (fit == 2) {
                 float sc = Math.min((float) w / bg.getWidth(), (float) h / bg.getHeight());
                 int dw = (int) (bg.getWidth() * sc), dh = (int) (bg.getHeight() * sc);
                 int dx = (w - dw) / 2, dy = (h - dh) / 2;
-                c.drawBitmap(bg, full, new Rect(dx, dy, dx + dw, dy + dh), pBmp);
+                bc.drawBitmap(bg, full, new Rect(dx, dy, dx + dw, dy + dh), pBmp);
             } else {
                 float br = (float) bg.getWidth() / bg.getHeight();
                 float vr = (float) w / h;
@@ -506,9 +522,19 @@ public class KeyboardView extends View {
                     int sy = (bg.getHeight() - sh) / 2;
                     src = new Rect(0, sy, bg.getWidth(), sy + sh);
                 }
-                c.drawBitmap(bg, src, new Rect(0, 0, w, h), pBmp);
+                bc.drawBitmap(bg, src, new Rect(0, 0, w, h), pBmp);
             }
-            c.drawColor(Color.argb(dim, 0, 0, 0));
+            bc.drawColor(Color.argb(dim, 0, 0, 0));
+        }
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        int w = getWidth(), h = getHeight();
+        c.drawColor(0xFF000000);
+        if (bg != null) {
+            if (bgCache == null || bgCache.getWidth() != w || bgCache.getHeight() != h) buildBgCache(w, h);
+            if (bgCache != null) c.drawBitmap(bgCache, 0, 0, null);
         }
         if (emoji.active) emoji.drawStrip(c, w, toolbarH(), pText.getTypeface());
         else if (voice == V_IDLE) { for (int i = 0; i < TOOLS.length; i++) drawTool(c, TOOLS[i], toolRects[i]); }
@@ -748,10 +774,14 @@ public class KeyboardView extends View {
             sendKey(DEL);
             repeatKey = hit;
             handler.postDelayed(repeatRun, 380);
-        } else if (hit.hint != null && hints) {
-            longKey = hit;
-            longFired = false;
-            handler.postDelayed(longRun, 380);
+        } else {
+            if (hit.code == 0) { downFired.put(id, true); fire(hit); }
+            if (hit.hint != null && hints) {
+                longKey = hit;
+                longFired = false;
+                longTyped = hit.code == 0;
+                handler.postDelayed(longRun, 380);
+            }
         }
         invalidate();
     }
@@ -783,8 +813,9 @@ public class KeyboardView extends View {
                 fired = longFired;
                 longKey = null;
             }
-            if (!fired) fire(k);
+            if (!fired && !downFired.get(id)) fire(k);
         }
+        downFired.delete(id);
         invalidate();
     }
 
@@ -810,6 +841,7 @@ public class KeyboardView extends View {
         longKey = null;
         pressedKeys.clear();
         pressedTools.clear();
+        downFired.clear();
         invalidate();
     }
 

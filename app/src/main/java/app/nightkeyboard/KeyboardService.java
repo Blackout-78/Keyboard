@@ -130,9 +130,12 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
     @Override
     public void onStartInputView(EditorInfo info, boolean restarting) {
         super.onStartInputView(info, restarting);
-        handler.removeCallbacks(hold);
-        handler.removeCallbacks(cut);
-        marked = delHeld = false;
+        // Some chat apps restart typing after each change. Keep going if Delete is still held.
+        if (!(restarting && delHeld)) {
+            handler.removeCallbacks(hold);
+            handler.removeCallbacks(cut);
+            marked = delHeld = false;
+        }
         if (view == null) return;
         view.clearVoice();
         view.reloadTheme();

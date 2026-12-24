@@ -20,6 +20,7 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
     private final Handler handler = new Handler(Looper.getMainLooper());
     private boolean delDone, delHeld, marked;
     private int markLen, markEnd;
+    private String markText;
     private final Runnable cut = this::removeMarked;
     private final Runnable hold = () -> {
         delHeld = true;
@@ -27,7 +28,11 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
         if (mark(true, WORD_MS)) return;
         InputConnection ic = getCurrentInputConnection();
         CharSequence before = ic == null ? null : ic.getTextBeforeCursor(200, 0);
-        if (before == null || before.length() == 0) return;
+        if (before == null || before.length() == 0) { // app hides its text: plain Delete, repeated
+            sendDownUpKeyEvents(KeyEvent.KEYCODE_DEL);
+            repeatHold(100);
+            return;
+        }
         ic.deleteSurroundingText(TextCut.word(before), 0);
         repeatHold(WORD_MS + NEXT_MS);
     };
@@ -53,6 +58,7 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
         marked = true;
         markLen = len;
         markEnd = end;
+        markText = got.toString();
         handler.postDelayed(cut, ms);
         return true;
     }
@@ -63,8 +69,10 @@ public class KeyboardService extends InputMethodService implements KeyboardView.
         marked = false;
         InputConnection ic = getCurrentInputConnection();
         if (ic == null) return;
-        CharSequence got = ic.getSelectedText(0);
-        if (got != null && got.length() == markLen) ic.commitText("", 1);
+        // Some apps drop the highlight while we wait, so delete by position, not by selection.
+        ic.setSelection(markEnd, markEnd);
+        CharSequence before = ic.getTextBeforeCursor(markLen, 0);
+        if (before != null && markText.contentEquals(before)) ic.deleteSurroundingText(markLen, 0);
         if (delHeld) repeatHold(NEXT_MS);
     }
 

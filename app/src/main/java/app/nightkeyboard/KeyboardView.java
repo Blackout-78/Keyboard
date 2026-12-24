@@ -20,6 +20,7 @@ import android.text.Layout;
 import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.util.SparseArray;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import java.io.File;
@@ -33,6 +34,8 @@ public class KeyboardView extends View {
         void onKey(int code);
         void onAction(int toolbarId);
         void onCursor(int direction);
+        void onDeleteDown();
+        void onDeleteUp(boolean cancelled);
     }
 
     static final int DEL = -2, SHIFT = -1, SYM = -3, ENTER = -4, SPACE = -5, ABC = -6, EMOJI = -7, NONE = -9;
@@ -82,6 +85,8 @@ public class KeyboardView extends View {
     private final SparseArray<Integer> pressedTools = new SparseArray<>();
 
     private boolean symbols;
+    private boolean faces; // text faces panel
+    private static final String[][] FACES = {{":)", ":D", "XD", "B)", ":P"}, {";)", ":(", ":'(", ":O", ":/"}, {">:(", "<3", "^_^", "T_T", "=)"}};
     private int shift; // 0 off, 1 once, 2 caps lock
     private long lastShiftTap;
     private boolean incognito = true;
@@ -278,7 +283,13 @@ public class KeyboardView extends View {
     private final android.util.SparseBooleanArray downFired = new android.util.SparseBooleanArray();
     private final Runnable longRun = new Runnable() {
         @Override public void run() {
-            if (longKey != null && longKey.hint != null && hints) {
+            if (longKey != null && longKey.code == EMOJI) { // hold :) for the emoji picker
+                longKey = null;
+                pressedKeys.clear();
+                downFired.clear();
+                if (voice == V_IDLE) emoji.open();
+                invalidate();
+            } else if (longKey != null && longKey.hint != null && hints) {
                 longFired = true;
                 if (longTyped) sendKey(DEL);
                 sendText(longKey.hint);
@@ -298,6 +309,9 @@ public class KeyboardView extends View {
         }
     };
     private Key repeatKey;
+    private boolean vibrate = true;
+    private boolean secret; // password field: no letter preview
+    private Key deleteKey;
     private final Runnable repeatRun = new Runnable() {
         @Override public void run() {
             if (repeatKey != null) {
@@ -326,11 +340,14 @@ public class KeyboardView extends View {
 
     public void setListener(Listener l) { listener = l; }
 
+    public void setSecret(boolean on) { secret = on; }
+
     /** Preview mode: draws like the real keyboard but ignores touches (used inside Settings). */
     public void setPreview(boolean on) { previewMode = on; }
 
     public void setSymbols(boolean on) {
         symbols = on;
+        faces = false;
         shift = 0;
         buildRows();
         layoutKeys(getWidth());
@@ -344,6 +361,7 @@ public class KeyboardView extends View {
         keyColor = Cfg.keyColor(c);
         dim = Cfg.dim(c);
         hints = Cfg.hints(c);
+        vibrate = Cfg.vibrate(c);
         fit = Cfg.fit(c);
         heightPct = Cfg.heightPct(c);
         textPct = Cfg.textPct(c);
@@ -407,6 +425,19 @@ public class KeyboardView extends View {
 
     private void buildRows() {
         rows.clear();
+        if (faces) {
+            for (String[] line : FACES) {
+                List<Key> r = new ArrayList<>();
+                for (String f : line) r.add(new Key(f, null, 2f, 0));
+                rows.add(r);
+            }
+            List<Key> last = new ArrayList<>();
+            last.add(new Key("ABC", null, 2f, ABC));
+            last.add(new Key("Space", null, 6f, SPACE));
+            last.add(new Key("<-'", null, 2f, ENTER));
+            rows.add(last);
+            return;
+        }
         if (!symbols) {
             rows.add(textRow("1234567890", null, 0f));
             rows.add(textRow("qwertyuiop", new String[]{"%", "\\", "|", "=", "[", "]", "<", ">", "{", "}"}, 0f));
@@ -473,15 +504,16 @@ public class KeyboardView extends View {
         float tw = (float) w / TOOLS.length;
         for (int i = 0; i < TOOLS.length; i++) toolRects[i].set(i * tw, 0, (i + 1) * tw, toolbarH());
         float y = toolbarH();
+        float rowH = rowH() * 5 / rows.size(); // fewer rows (faces) are taller, same keyboard height
         for (List<Key> row : rows) {
             float sum = 0;
             for (Key k : row) sum += k.w;
             float x = margin + (10f - sum) / 2f * unit;
             for (Key k : row) {
-                k.r.set(x + gap / 2, y + gapY / 2, x + k.w * unit - gap / 2, y + rowH() - gapY / 2);
+                k.r.set(x + gap / 2, y + gapY / 2, x + k.w * unit - gap / 2, y + rowH - gapY / 2);
                 x += k.w * unit;
             }
-            y += rowH();
+            y += rowH;
         }
     }
 
@@ -552,15 +584,55 @@ public class KeyboardView extends View {
                 boolean down = isPressed(k);
                 int base = k.code == ENTER ? accent : keyColor;
                 int base0 = k.code == 0 ? letterAlpha : otherAlpha;
-                int a = down ? Math.min(255, base0 + 55) : base0;
-                pFill.setColor(down && k.code != ENTER ? 0xFF2A2A38 : base);
-                pFill.setAlpha(a);
+                if (down) {
+                    drawPressed(c, k, base, base0, rad);
+                    continue;
+                }
+                pFill.setColor(base);
+                pFill.setAlpha(base0);
                 c.drawRoundRect(k.r, rad, rad, pFill);
                 drawKeyFace(c, k);
             }
         }
         if (emoji.active) emoji.drawResults(c, w, toolbarH(), rowH(), pText.getTypeface());
+        else if (!secret) drawPreviews(c, w, rad);
         c.drawText(stamp, dp * 8, h - dp * 4, pStamp);
+    }
+
+    /** A pressed key dips, turns see-through and gets a white edge. */
+    private void drawPressed(Canvas c, Key k, int base, int alpha, float rad) {
+        int save = c.save();
+        c.scale(0.9f, 0.9f, k.r.centerX(), k.r.centerY());
+        pFill.setColor(base);
+        pFill.setAlpha(alpha * 45 / 100);
+        c.drawRoundRect(k.r, rad, rad, pFill);
+        edge(c, k.r, rad);
+        drawKeyFace(c, k);
+        c.restoreToCount(save);
+    }
+
+    private void edge(Canvas c, RectF r, float rad) {
+        pLine.setColor(0xFFFFFFFF);
+        c.drawRoundRect(r, rad, rad, pLine);
+        pLine.setColor(textColor);
+    }
+
+    /** The letter, large, above each finger on a character key. */
+    private void drawPreviews(Canvas c, int w, float rad) {
+        for (int i = 0; i < pressedKeys.size(); i++) {
+            Key k = pressedKeys.valueAt(i);
+            if (k.code != 0) continue;
+            float half = dp * 28;
+            float cx = Math.max(half + dp * 2, Math.min(w - half - dp * 2, k.r.centerX()));
+            RectF b = new RectF(cx - half, Math.max(dp * 2, k.r.top - dp * 66), cx + half, k.r.top - dp * 6);
+            pFill.setColor(keyColor);
+            pFill.setAlpha(235);
+            c.drawRoundRect(b, rad, rad, pFill);
+            edge(c, b, rad);
+            boolean letter = k.label.length() == 1 && Character.isLetter(k.label.charAt(0));
+            pText.setTextSize(dp * 34 * ts());
+            drawCentered(c, letter && shift != 0 ? k.label.toUpperCase() : k.label, b.centerX(), b.centerY());
+        }
     }
 
     private boolean isPressed(Key k) {
@@ -765,18 +837,22 @@ public class KeyboardView extends View {
         }
         if (hit == null) return;
         pressedKeys.put(id, hit);
+        if (vibrate) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
         if (hit.code == SPACE) {
             spaceId = id;
             spaceAnchorX = x;
             spaceDragged = false;
         }
-        if (hit.code == DEL) {
+        if (hit.code == DEL && !(emoji.active && emoji.searching) && voice != V_REVIEW && listener != null) {
+            deleteKey = hit;
+            listener.onDeleteDown();
+        } else if (hit.code == DEL) {
             sendKey(DEL);
             repeatKey = hit;
             handler.postDelayed(repeatRun, 380);
         } else {
             if (hit.code == 0) { downFired.put(id, true); fire(hit); }
-            if (hit.hint != null && hints) {
+            if (hit.code == EMOJI || hit.hint != null && hints) {
                 longKey = hit;
                 longFired = false;
                 longTyped = hit.code == 0;
@@ -803,7 +879,10 @@ public class KeyboardView extends View {
         Key k = pressedKeys.get(id);
         if (k == null) return;
         pressedKeys.remove(id);
-        if (k == repeatKey) {
+        if (k == deleteKey) {
+            deleteKey = null;
+            listener.onDeleteUp(false);
+        } else if (k == repeatKey) {
             repeatKey = null;
             handler.removeCallbacks(repeatRun);
         } else {
@@ -834,6 +913,8 @@ public class KeyboardView extends View {
 
     private void cancelAll() {
         spaceId = -1;
+        if (deleteKey != null) listener.onDeleteUp(true);
+        deleteKey = null;
         handler.removeCallbacks(longRun);
         handler.removeCallbacks(toolLongRun);
         handler.removeCallbacks(repeatRun);
@@ -864,7 +945,11 @@ public class KeyboardView extends View {
                 spaceDragged = false;
                 spaceId = -1;
                 break;
-            case EMOJI: if (voice == V_IDLE) emoji.open(); break;
+            case EMOJI:
+                faces = true;
+                buildRows();
+                layoutKeys(getWidth());
+                break;
             case 0: {
                 boolean letter = k.label.length() == 1 && Character.isLetter(k.label.charAt(0));
                 sendText(letter && shift != 0 ? k.label.toUpperCase() : k.label);

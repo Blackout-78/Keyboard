@@ -73,6 +73,8 @@ final class Cfg {
 
     static boolean skullFaces(Context c) { return p(c).getBoolean("skullFaces", true); }
 
+    static boolean vibrate(Context c) { return p(c).getBoolean("vibrate", true); }
+
     static boolean hints(Context c) { return p(c).getBoolean("hints", true); }
 
     /** Built-in Skull theme: copies the bundled artwork into private storage and sets the look. */

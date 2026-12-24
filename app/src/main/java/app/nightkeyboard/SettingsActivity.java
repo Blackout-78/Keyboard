@@ -182,6 +182,7 @@ public class SettingsActivity extends Activity {
         c = card("TYPING");
         toggle(c, "Slide on Space bar to move cursor", "spaceSwipe", true);
         toggle(c, "Hint symbols on keys (hold a key to type its hint)", "hints", true);
+        toggle(c, "Vibrate on key press", "vibrate", true);
         toggle(c, "Skull faces in the emoji picker (types the normal emoji)", "skullFaces", true);
         final Button cb = button(c, cursorLabel(), null);
         cb.setOnClickListener(v -> {
